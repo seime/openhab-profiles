@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.link.ItemChannelLink;
 import org.openhab.core.thing.profiles.ProfileCallback;
 import org.openhab.core.thing.profiles.ProfileContext;
 import org.openhab.core.thing.profiles.ProfileTypeUID;
@@ -114,6 +115,15 @@ public class RedeliverCommandProfile implements StateProfile {
         callback.sendUpdate(state);
     }
 
+    private String describeLink() {
+        @Nullable
+        ItemChannelLink link = callback.getItemChannelLink();
+        if (link == null) {
+            return "item '<unknown>' / channel '<unknown>'";
+        }
+        return String.format("item '%s' / channel '%s'", link.getItemName(), link.getLinkedUID());
+    }
+
     private void cancelPendingRedelivery() {
         // Workaround for overagressive null checks
         ScheduledFuture<?> localRedeliveryJob = redeliveryScheduledFuture;
@@ -147,15 +157,16 @@ public class RedeliverCommandProfile implements StateProfile {
             int retryNo = redeliveryCounter.incrementAndGet();
 
             if (config.numRedeliveries > retryNo) {
-                logger.info("Retrying command '{}' to handler, retry count {}, will continue for up to {} retries",
-                        command, redeliveryCounter.get(), config.numRedeliveries);
+                logger.info(
+                        "Retrying command '{}' to handler for {}, retry count {}, will continue for up to {} retries",
+                        command, describeLink(), retryNo, config.numRedeliveries);
                 callback.handleCommand(command);
             } else if (config.numRedeliveries == retryNo) {
-                logger.info("Retrying command '{}' to handler, retry count {} - this is the final attempt", command,
-                        redeliveryCounter.get());
+                logger.info("Retrying command '{}' to handler for {}, retry count {} - this is the final attempt",
+                        command, describeLink(), retryNo);
                 callback.handleCommand(command);
             } else {
-                logger.warn("Delivering command '{}' to handler failed", command);
+                logger.warn("Delivering command '{}' to handler for {} failed", command, describeLink());
                 cancelPendingRedelivery();
             }
         }
